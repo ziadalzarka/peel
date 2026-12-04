@@ -8,6 +8,8 @@ import (
 	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/alecthomas/chroma/v2/styles"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 // Highlighter colours diff line content by language.
@@ -43,13 +45,13 @@ type lineKey struct {
 const maxHighlightCache = 50000
 
 // NewHighlighter returns a highlighter, or nil when highlighting is off.
-func NewHighlighter() *Highlighter {
-	formatter := formatters.Get("terminal256")
-	style := styles.Get("github-dark")
-	if formatter == nil || style == nil {
+func NewHighlighter(dark bool) *Highlighter {
+	formatter := formatters.Get(formatterName(lipgloss.ColorProfile()))
+	style, err := syntaxStyle(dark)
+	if formatter == nil || err != nil {
 		return nil
 	}
-	markdown, err := markdownStyle(style)
+	markdown, err := markdownStyle(style, dark)
 	if err != nil {
 		return nil
 	}
@@ -60,6 +62,23 @@ func NewHighlighter() *Highlighter {
 		lexers:    map[string]chroma.Lexer{},
 		lines:     map[lineKey]string{},
 	}
+}
+
+func formatterName(profile termenv.Profile) string {
+	if profile == termenv.TrueColor {
+		return "terminal16m"
+	}
+	return "terminal256"
+}
+
+func syntaxStyle(dark bool) (*chroma.Style, error) {
+	if dark {
+		return styles.Get("github-dark"), nil
+	}
+	return styles.Get("github").Builder().
+		Add(chroma.Error, "#c01f2a").
+		Add(chroma.TextWhitespace, string(lightPalette.faint)).
+		Build()
 }
 
 // Active reports whether highlighting will do anything.

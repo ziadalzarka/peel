@@ -213,6 +213,26 @@ language was rewritten colours the old lines one way and the new lines the other
 The border and the padding of a drawn table are peel's. Every other character on
 screen is the file's own.
 
+### Light and dark
+
+peel follows the terminal. When it starts it asks the terminal for its
+background colour and uses its light or dark colours to match, syntax
+highlighting included. In a terminal that reports when it switches between light
+and dark (Ghostty, Herdr, kitty and others that support mode 2031), peel
+switches with it while it is open.
+
+To use one set of colours whatever the terminal says:
+
+```sh
+git config --global peel.theme light   # always the light colours
+git config --global peel.theme dark    # always the dark colours
+git config --global peel.theme auto    # the default: follow the terminal
+```
+
+Inside tmux or screen peel can't ask the terminal, so it uses the dark colours
+unless `COLORFGBG` says otherwise; set `peel.theme` there. A value peel can't
+read keeps `auto`, and the footer says which setting it was.
+
 ### Comments
 
 `c` opens the editor inline, in the diff, exactly where the comment will sit once

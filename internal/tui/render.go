@@ -57,13 +57,16 @@ type Renderer struct {
 // NewRenderer returns a renderer. A nil syntax highlighter disables colouring
 // by language.
 func NewRenderer(theme Theme, syntax *Highlighter) *Renderer {
-	return &Renderer{
-		theme:       theme,
-		syntax:      syntax,
-		width:       80,
-		addedFill:   fillSequence(theme.AddedFill),
-		removedFill: fillSequence(theme.RemovedFill),
-	}
+	r := &Renderer{width: 80}
+	r.Restyle(theme, syntax)
+	return r
+}
+
+func (r *Renderer) Restyle(theme Theme, syntax *Highlighter) {
+	r.theme = theme
+	r.syntax = syntax
+	r.addedFill = fillSequence(theme.AddedFill)
+	r.removedFill = fillSequence(theme.RemovedFill)
 }
 
 // SetWidth sets the width rows are fitted to.

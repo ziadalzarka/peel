@@ -102,8 +102,10 @@ type Model struct {
 	height int
 	screen []string
 
-	theme    Theme
-	renderer *Renderer
+	theme           Theme
+	renderer        *Renderer
+	followsTerminal bool
+	syntaxOn        bool
 
 	input   textarea.Model
 	pending anchor
@@ -225,8 +227,11 @@ const doubleWindow = 300 * time.Millisecond
 // options are the knobs New accepts.
 type options struct {
 	theme     Theme
+	themeSet  bool
+	themeMode app.ThemeMode
 	layout    Layout
 	syntax    *Highlighter
+	syntaxSet bool
 	width     int
 	height    int
 	follow    bool
@@ -242,14 +247,16 @@ type options struct {
 type Option func(*options)
 
 // WithTheme replaces the colour scheme.
-func WithTheme(t Theme) Option { return func(o *options) { o.theme = t } }
+func WithTheme(t Theme) Option { return func(o *options) { o.theme, o.themeSet = t, true } }
+
+func WithThemeMode(mode app.ThemeMode) Option { return func(o *options) { o.themeMode = mode } }
 
 // WithLayout sets the initial diff layout.
 func WithLayout(l Layout) Option { return func(o *options) { o.layout = l } }
 
 // WithoutSyntax turns off colouring by language, which tests rely on so
 // rendered rows are comparable as plain text.
-func WithoutSyntax() Option { return func(o *options) { o.syntax = nil } }
+func WithoutSyntax() Option { return func(o *options) { o.syntax, o.syntaxSet = nil, true } }
 
 // WithSize sets the initial terminal size, before the first resize arrives.
 func WithSize(w, h int) Option {
@@ -279,9 +286,16 @@ func WithAuthor(name store.Author) Option { return func(o *options) { o.me = nam
 
 // New builds the review UI for a session and the comments already on it.
 func New(ctx context.Context, backend Backend, session *app.Session, comments []store.Comment, opts ...Option) *Model {
-	cfg := options{theme: DefaultTheme(), syntax: NewHighlighter(), width: 100, height: 30}
+	cfg := options{width: 100, height: 30}
 	for _, opt := range opts {
 		opt(&cfg)
+	}
+	dark := isDark(cfg.themeMode)
+	if !cfg.themeSet {
+		cfg.theme = NewTheme(dark)
+	}
+	if !cfg.syntaxSet {
+		cfg.syntax = NewHighlighter(dark)
 	}
 
 	m := &Model{
@@ -313,6 +327,8 @@ func New(ctx context.Context, backend Backend, session *app.Session, comments []
 	if m.pollEvery <= 0 {
 		m.pollEvery = defaultPollEvery
 	}
+	m.followsTerminal = !cfg.themeSet && (cfg.themeMode == "" || cfg.themeMode == app.ThemeAuto)
+	m.syntaxOn = cfg.syntax != nil
 	m.fingerprint = fingerprintOf(session)
 	m.restoreFolds()
 	m.restoreOthersHidden()
@@ -415,14 +431,18 @@ func newInput(theme Theme) textarea.Model {
 		key.WithKeys("alt+enter"),
 		key.WithHelp("shift+enter", "new line"),
 	)
+	styleInput(&ta, theme)
+	ta.SetHeight(draftMinHeight)
+	return ta
+}
+
+func styleInput(ta *textarea.Model, theme Theme) {
 	for _, style := range []*textarea.Style{&ta.FocusedStyle, &ta.BlurredStyle} {
 		style.Prompt = theme.Comment
 		style.Text = theme.Comment
 		style.CursorLine = theme.Comment
 		style.Placeholder = theme.Note
 	}
-	ta.SetHeight(draftMinHeight)
-	return ta
 }
 
 // Init satisfies tea.Model.
@@ -444,6 +464,10 @@ func (m *Model) Init() tea.Cmd {
 
 // Update satisfies tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if dark, ok := colorSchemeReport(msg); ok {
+		m.followScheme(dark)
+		return m, nil
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.resize(msg.Width, msg.Height)

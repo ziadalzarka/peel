@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -39,8 +40,9 @@ func Run(ctx context.Context, a *app.App, s *app.Session, opts ...Option) error 
 	// switches it after that, so this is where the pass starts rather than where
 	// it has to stay.
 	mode, modeErr := a.StageMode(ctx)
-	model := New(ctx, backend, s, comments, append(opts, WithMoves(moves), WithStageMode(mode), WithAuthor(a.Author(ctx)), withJumps())...)
-	if err := settingsErr(moveErr, modeErr, s.CommentsErr); err != nil {
+	themeMode, themeErr := a.ThemeMode(ctx)
+	model := New(ctx, backend, s, comments, append(opts, WithMoves(moves), WithStageMode(mode), WithThemeMode(themeMode), WithAuthor(a.Author(ctx)), withJumps())...)
+	if err := settingsErr(moveErr, modeErr, themeErr, s.CommentsErr); err != nil {
 		model.err = err
 	}
 	// Mouse reporting is on so the wheel arrives as a wheel event. Without it
@@ -51,6 +53,10 @@ func Run(ctx context.Context, a *app.App, s *app.Session, opts ...Option) error 
 		tea.WithMouseCellMotion(),
 		tea.WithContext(ctx),
 	)
+	if model.followsTerminal {
+		fmt.Fprint(os.Stdout, followSchemeOn)
+		defer fmt.Fprint(os.Stdout, followSchemeOff)
+	}
 	if _, err := program.Run(); err != nil {
 		return fmt.Errorf("review UI: %w", err)
 	}

@@ -1099,6 +1099,47 @@ func TestTheStageModeIsReadOutOfRealGitConfig(t *testing.T) {
 	}
 }
 
+func TestTheThemeFollowsTheTerminalByDefault(t *testing.T) {
+	a, _ := openFixture(t, nil)
+
+	mode, err := a.ThemeMode(context.Background())
+	if err != nil {
+		t.Fatalf("ThemeMode: %v", err)
+	}
+	if mode != app.ThemeAuto {
+		t.Errorf("ThemeMode = %q, want %q", mode, app.ThemeAuto)
+	}
+}
+
+func TestTheThemeCanBeSetToLightOrDark(t *testing.T) {
+	for _, want := range []app.ThemeMode{app.ThemeLight, app.ThemeDark, app.ThemeAuto} {
+		a, _ := openFixture(t, map[string]string{app.ThemeKey: string(want)})
+
+		mode, err := a.ThemeMode(context.Background())
+		if err != nil {
+			t.Fatalf("ThemeMode: %v", err)
+		}
+		if mode != want {
+			t.Errorf("ThemeMode = %q, want %q", mode, want)
+		}
+	}
+}
+
+func TestAThemeThatWillNotReadFollowsTheTerminal(t *testing.T) {
+	a, _ := openFixture(t, map[string]string{app.ThemeKey: "solarized"})
+
+	mode, err := a.ThemeMode(context.Background())
+	if err == nil {
+		t.Fatal("ThemeMode accepted a value it does not know")
+	}
+	if !strings.Contains(err.Error(), app.ThemeKey) {
+		t.Errorf("error = %q, want it to name the setting that was not read", err)
+	}
+	if mode != app.ThemeAuto {
+		t.Errorf("ThemeMode = %q, want %q kept", mode, app.ThemeAuto)
+	}
+}
+
 // openFixture is an App whose git config the test writes, and whose opener is
 // recorded rather than run.
 func openFixture(t *testing.T, config map[string]string) (*app.App, *exec.FakeRunner) {

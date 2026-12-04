@@ -260,7 +260,7 @@ func TestRenderOutOfRangeRowIsEmpty(t *testing.T) {
 	}
 }
 
-// The fills are set by hand rather than taken from DefaultTheme, which renders
+// The fills are set by hand rather than taken from NewTheme, which renders
 // bare when the test binary's output is not a terminal.
 const (
 	testAddedFill   = "\x1b[42m"
@@ -333,7 +333,7 @@ func TestRenderBandsBothSidesOfASplitRow(t *testing.T) {
 }
 
 func TestRenderBandSurvivesSyntaxHighlighting(t *testing.T) {
-	h := NewHighlighter()
+	h := NewHighlighter(true)
 	if h == nil {
 		t.Skip("no formatter available")
 	}
@@ -398,7 +398,7 @@ func TestShortenTrimsFromTheLeftSoTheFilenameSurvives(t *testing.T) {
 }
 
 func TestHighlighterLeavesTextAloneForUnknownLanguages(t *testing.T) {
-	h := NewHighlighter()
+	h := NewHighlighter(true)
 	if h == nil {
 		t.Skip("no formatter available")
 	}

@@ -42,7 +42,7 @@ const codeBlockDiff = "diff --git a/fence.md b/fence.md\n" +
 func markdownRows(t *testing.T, diff, path string, width int) []string {
 	t.Helper()
 	doc := Build(newSession(t, diff), nil, nil, LayoutUnified)
-	r := NewRenderer(DefaultTheme(), NewHighlighter())
+	r := NewRenderer(NewTheme(true), NewHighlighter(true))
 	r.SetWidth(width)
 
 	var out []string
@@ -163,7 +163,7 @@ func TestATableInsideACodeBlockIsLeftAlone(t *testing.T) {
 }
 
 func TestCodeInABlockIsColouredByItsLanguage(t *testing.T) {
-	h := NewHighlighter()
+	h := NewHighlighter(true)
 	if h == nil {
 		t.Fatal("chroma is missing its terminal256 formatter or github-dark style")
 	}
@@ -202,7 +202,7 @@ func TestEmphasisStopsAtACodeBlock(t *testing.T) {
 }
 
 func TestACodeBlockMarkerIsDimmedRatherThanRead(t *testing.T) {
-	h := NewHighlighter()
+	h := NewHighlighter(true)
 	if h == nil {
 		t.Fatal("chroma is missing its terminal256 formatter or github-dark style")
 	}
@@ -279,7 +279,7 @@ func TestCodeBlockMarkersAreRecognisedByShape(t *testing.T) {
 func tableEdgeRows(t *testing.T, diff, path string, layout Layout, width int) ([]string, Document) {
 	t.Helper()
 	doc := Build(newSession(t, diff), nil, nil, layout)
-	r := NewRenderer(DefaultTheme(), NewHighlighter())
+	r := NewRenderer(NewTheme(true), NewHighlighter(true))
 	r.SetWidth(width)
 
 	var out []string

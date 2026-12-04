@@ -28,7 +28,7 @@ func newCountingHighlighter(t *testing.T) (*Highlighter, *countingFormatter) {
 	if inner == nil || style == nil {
 		t.Fatal("chroma is missing its terminal256 formatter or github-dark style")
 	}
-	markdown, err := markdownStyle(style)
+	markdown, err := markdownStyle(style, true)
 	if err != nil {
 		t.Fatalf("markdownStyle: %v", err)
 	}

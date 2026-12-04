@@ -74,7 +74,7 @@ func TestASplitMarkdownRowBandsOnlyItsRemovedSide(t *testing.T) {
 }
 
 func TestMarkdownIsStyledWithoutChangingItsText(t *testing.T) {
-	h := NewHighlighter()
+	h := NewHighlighter(true)
 	if h == nil {
 		t.Fatal("chroma is missing its terminal256 formatter or github-dark style, or the Markdown style failed to build")
 	}
@@ -101,7 +101,7 @@ func TestMarkdownIsStyledWithoutChangingItsText(t *testing.T) {
 }
 
 func TestMarkdownLeavesWhatOnlyLooksLikeEmphasisPlain(t *testing.T) {
-	h := NewHighlighter()
+	h := NewHighlighter(true)
 	if h == nil {
 		t.Fatal("chroma is missing its terminal256 formatter or github-dark style, or the Markdown style failed to build")
 	}
@@ -126,7 +126,7 @@ func TestMarkdownLeavesWhatOnlyLooksLikeEmphasisPlain(t *testing.T) {
 }
 
 func TestMarkdownTablePipesAreDimmedAndTheirCellsAreNot(t *testing.T) {
-	h := NewHighlighter()
+	h := NewHighlighter(true)
 	if h == nil {
 		t.Fatal("chroma is missing its terminal256 formatter or github-dark style, or the Markdown style failed to build")
 	}
@@ -149,7 +149,7 @@ func TestMarkdownTablePipesAreDimmedAndTheirCellsAreNot(t *testing.T) {
 }
 
 func TestMarkdownStylingStaysOutOfOtherLanguages(t *testing.T) {
-	h := NewHighlighter()
+	h := NewHighlighter(true)
 	if h == nil {
 		t.Fatal("chroma is missing its terminal256 formatter or github-dark style, or the Markdown style failed to build")
 	}
@@ -173,7 +173,7 @@ func TestMarkdownIsRecognisedByExtension(t *testing.T) {
 }
 
 func TestAHeadingsHashMarksAreDimmedAndItsWordsAreNot(t *testing.T) {
-	h := NewHighlighter()
+	h := NewHighlighter(true)
 	if h == nil {
 		t.Fatal("chroma is missing its terminal256 formatter or github-dark style, or the Markdown style failed to build")
 	}

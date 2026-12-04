@@ -197,3 +197,39 @@ func (a *App) StageMode(ctx context.Context) (StageMode, error) {
 	}
 	return mode, nil
 }
+
+type ThemeMode string
+
+const (
+	ThemeAuto  ThemeMode = "auto"
+	ThemeLight ThemeMode = "light"
+	ThemeDark  ThemeMode = "dark"
+)
+
+const ThemeKey = ConfigSection + ".theme"
+
+const themeValues = `"auto", "light" or "dark"`
+
+func ParseThemeMode(s string) (ThemeMode, error) {
+	switch mode := ThemeMode(strings.ToLower(strings.TrimSpace(s))); mode {
+	case ThemeAuto, ThemeLight, ThemeDark:
+		return mode, nil
+	}
+	return "", fmt.Errorf("%q is not %s", s, themeValues)
+}
+
+func (a *App) ThemeMode(ctx context.Context) (ThemeMode, error) {
+	cfg, err := a.Repo.ConfigSection(ctx, ConfigSection)
+	if err != nil {
+		return ThemeAuto, err
+	}
+	raw := strings.TrimSpace(cfg[ThemeKey])
+	if raw == "" {
+		return ThemeAuto, nil
+	}
+	mode, err := ParseThemeMode(raw)
+	if err != nil {
+		return ThemeAuto, fmt.Errorf("%s: %v", ThemeKey, err)
+	}
+	return mode, nil
+}

@@ -48,14 +48,27 @@ var markdownLexer = chroma.Coalesce(chroma.MustNewLexer(
 	},
 ))
 
-func markdownStyle(base *chroma.Style) (*chroma.Style, error) {
+type markdownColours struct {
+	accent, muted, rule string
+}
+
+var (
+	darkMarkdown  = markdownColours{accent: "#79c0ff", muted: "#8b949e", rule: "#c9d1d9"}
+	lightMarkdown = markdownColours{accent: "#0550ae", muted: "#59636e", rule: "#6e7781"}
+)
+
+func markdownStyle(base *chroma.Style, dark bool) (*chroma.Style, error) {
+	c := lightMarkdown
+	if dark {
+		c = darkMarkdown
+	}
 	return base.Builder().
-		Add(chroma.GenericHeading, "bold #79c0ff").
+		Add(chroma.GenericHeading, "bold "+c.accent).
 		Add(chroma.GenericStrong, "bold").
 		Add(chroma.GenericEmph, "italic").
-		Add(chroma.GenericUnderline, "underline #79c0ff").
-		Add(chroma.NameAttribute, "#8b949e").
-		Add(chroma.Punctuation, "#8b949e").
-		Add(chroma.Operator, "#c9d1d9").
+		Add(chroma.GenericUnderline, "underline "+c.accent).
+		Add(chroma.NameAttribute, c.muted).
+		Add(chroma.Punctuation, c.muted).
+		Add(chroma.Operator, c.rule).
 		Build()
 }

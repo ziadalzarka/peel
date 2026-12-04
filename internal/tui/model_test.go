@@ -2200,7 +2200,9 @@ const tabDiff = "diff --git a/tabs.go b/tabs.go\n" +
 // content paths handle tabs differently: the plain path goes through lipgloss,
 // which expands them, while the highlighted path hands text to chroma, which
 // does not — and highlighting is what the real UI runs with.
-func withSyntax() Option { return func(o *options) { o.syntax = NewHighlighter() } }
+func withSyntax() Option {
+	return func(o *options) { o.syntax, o.syntaxSet = NewHighlighter(true), true }
+}
 
 // TestNoRowLeavesATabForTheTerminalToExpand guards the frame's height. A tab is
 // zero columns to ansi.StringWidth and eight on screen, so one that reaches the
