@@ -8,6 +8,7 @@ import (
 
 	"github.com/ziadalzarka/peel/internal/app"
 	"github.com/ziadalzarka/peel/internal/forge"
+	"github.com/ziadalzarka/peel/internal/store"
 )
 
 // runPR dispatches the `peel pr` group.
@@ -113,7 +114,13 @@ func prSubmit(ctx context.Context, c *CLI, args []string) error {
 		return err
 	}
 
+	outdated, err := a.OutdatedComments(ctx, s)
+	if err != nil {
+		return err
+	}
+
 	printPreview(c, s, preview)
+	printOutdated(c, outdated)
 	if *dryRun {
 		fmt.Fprintln(c.Stdout, "\ndry run — nothing was posted")
 		return nil
@@ -180,6 +187,19 @@ func printPreview(c *CLI, s *app.Session, review forge.Review) {
 		default:
 			fmt.Fprintf(c.Stdout, "  %s:%d (%s)\n", comment.Path, comment.Line, strings.ToLower(comment.Side))
 		}
+		for _, line := range strings.Split(comment.Body, "\n") {
+			fmt.Fprintf(c.Stdout, "    %s\n", line)
+		}
+	}
+}
+
+func printOutdated(c *CLI, comments []store.Comment) {
+	if len(comments) == 0 {
+		return
+	}
+	fmt.Fprintf(c.Stdout, "\nnot posted, %s on lines no longer in the diff:\n", plural(len(comments), "outdated comment"))
+	for _, comment := range comments {
+		fmt.Fprintf(c.Stdout, "  %s\n", comment.Location())
 		for _, line := range strings.Split(comment.Body, "\n") {
 			fmt.Fprintf(c.Stdout, "    %s\n", line)
 		}

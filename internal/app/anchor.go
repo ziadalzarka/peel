@@ -162,7 +162,21 @@ type anchorKey struct {
 // Best effort: a note peel cannot work out is left exactly as stored, which is
 // how every note behaved before anchors existed.
 func (a *App) Relocate(ctx context.Context, s *Session, comments []store.Comment) []store.Comment {
+	if s != nil && s.PR != nil {
+		return outdatedOffDiff(s, comments)
+	}
 	out, _ := a.relocate(ctx, s, comments)
+	return out
+}
+
+func outdatedOffDiff(s *Session, comments []store.Comment) []store.Comment {
+	out := make([]store.Comment, len(comments))
+	copy(out, comments)
+	for i := range out {
+		if !s.ShowsLines(out[i]) {
+			out[i].Outdated = true
+		}
+	}
 	return out
 }
 

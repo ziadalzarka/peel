@@ -319,7 +319,7 @@ func (p *GitHubProvider) createReview(ctx context.Context, ref Ref, payload revi
 		Stdin: strings.NewReader(string(body)),
 	})
 	if err != nil {
-		return createdReview{}, err
+		return createdReview{}, apiFailure(res, err)
 	}
 	var created createdReview
 	if payload.Event == "" {
@@ -346,20 +346,83 @@ func (p *GitHubProvider) finishReview(ctx context.Context, ref Ref, pending crea
 	if err != nil {
 		return fmt.Errorf("encode review: %w", err)
 	}
-	_, err = p.runner.Run(ctx, exec.Command{
+	res, err := p.runner.Run(ctx, exec.Command{
 		Name:  p.binary,
 		Args:  []string{"api", "--method", "POST", fmt.Sprintf("%s/%d/events", p.reviewsEndpoint(ref), pending.ID), "--input", "-"},
 		Stdin: strings.NewReader(string(payload)),
 	})
-	return err
+	if err != nil {
+		return apiFailure(res, err)
+	}
+	return nil
 }
 
 func (p *GitHubProvider) deletePendingReview(ctx context.Context, ref Ref, pending createdReview) error {
-	_, err := p.runner.Run(ctx, exec.Command{
+	res, err := p.runner.Run(ctx, exec.Command{
 		Name: p.binary,
 		Args: []string{"api", "--method", "DELETE", fmt.Sprintf("%s/%d", p.reviewsEndpoint(ref), pending.ID)},
 	})
-	return err
+	if err != nil {
+		return apiFailure(res, err)
+	}
+	return nil
+}
+
+type gitHubError struct {
+	message string
+	status  string
+	details []string
+	err     error
+}
+
+func (e *gitHubError) Error() string {
+	msg := "GitHub said " + e.message
+	if e.status != "" {
+		msg += " (HTTP " + e.status + ")"
+	}
+	if len(e.details) > 0 {
+		msg += ": " + strings.Join(e.details, "; ")
+	}
+	return msg
+}
+
+func (e *gitHubError) Unwrap() error { return e.err }
+
+func apiFailure(res exec.Result, err error) error {
+	var body struct {
+		Message string            `json:"message"`
+		Status  string            `json:"status"`
+		Errors  []json.RawMessage `json:"errors"`
+	}
+	if json.Unmarshal(res.Stdout, &body) != nil || body.Message == "" {
+		return err
+	}
+	out := &gitHubError{message: body.Message, status: body.Status, err: err}
+	for _, raw := range body.Errors {
+		if detail := errorDetail(raw); detail != "" {
+			out.details = append(out.details, detail)
+		}
+	}
+	return out
+}
+
+func errorDetail(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var field struct {
+		Message string `json:"message"`
+		Field   string `json:"field"`
+		Code    string `json:"code"`
+	}
+	if json.Unmarshal(raw, &field) != nil {
+		return string(raw)
+	}
+	if field.Message != "" {
+		return field.Message
+	}
+	return strings.TrimSpace(field.Field + " " + field.Code)
 }
 
 func (p *GitHubProvider) Login(ctx context.Context) (string, error) {

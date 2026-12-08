@@ -1020,6 +1020,23 @@ func TestPRSubmitPreviewsBeforeAsking(t *testing.T) {
 	}
 }
 
+func TestPRSubmitListsOutdatedCommentsItLeavesOut(t *testing.T) {
+	h := newHarness(t)
+	h.dirty()
+	h.mustRun("--pr", "412", "comment", "add", "--file", "pr.go", "--line", "1", "--body", "this leaks the tx")
+	h.mustRun("--pr", "412", "comment", "add", "--file", "pr.go", "--line", "59", "--body", "why is this hardcoded")
+
+	out := h.mustRun("pr", "submit", "412", "--yes")
+	for _, want := range []string{"1 comment:", "not posted, 1 outdated comment on lines no longer in the diff", "pr.go:59", "why is this hardcoded", "posted 1 comment"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if got := h.forge.submitted[0].Comments; len(got) != 1 || got[0].Body != "this leaks the tx" {
+		t.Errorf("submitted comments = %v, want only the one still in the diff", got)
+	}
+}
+
 func TestPRSubmitEvents(t *testing.T) {
 	tests := []struct {
 		flag string

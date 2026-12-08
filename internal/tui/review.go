@@ -5,6 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/ziadalzarka/peel/internal/forge"
+	"github.com/ziadalzarka/peel/internal/store"
 )
 
 // Posting a review is the one thing peel does that anyone else can see, and the
@@ -44,6 +45,9 @@ func (m *Model) openReview() {
 	}
 	if m.pendingReview() == 0 {
 		m.status = "no open comments to post — c writes one, or write a summary; approve needs neither"
+		if outdated := m.outdatedReview(); outdated > 0 {
+			m.status = "no comments to post — " + plural(outdated, "outdated comment") + " left out, on lines no longer in the diff"
+		}
 	}
 
 	m.mode = modeReview
@@ -130,14 +134,14 @@ func (m *Model) prRef() string {
 // resolved now, and what is on screen should say so.
 func (m *Model) postReview(want posting) tea.Cmd {
 	m.busy = postBusyNote
-	backend, ctx, ref := m.backend, m.ctx, m.prRef()
+	backend, ctx, ref, outdated := m.backend, m.ctx, m.prRef(), m.outdatedReview()
 	return func() tea.Msg {
 		review, err := backend.SubmitReview(ctx, want.body, want.event)
 		if err != nil {
 			return errMsg{err}
 		}
 
-		note := postedNote(review, ref)
+		note := postedNote(review, ref, outdated)
 		msg := load(ctx, backend, note)
 		if _, ok := msg.(loadedMsg); !ok {
 			// The review went out and only reading the notes back failed. That is
@@ -154,11 +158,15 @@ func (m *Model) postReview(want posting) tea.Cmd {
 type postedMsg struct{ note string }
 
 // postedNote is what the footer says once the review has gone.
-func postedNote(review forge.Review, ref string) string {
+func postedNote(review forge.Review, ref string, outdated int) string {
+	note := "posted " + carried(review) + " to " + ref + " · " + eventName(review.Event)
 	if review.Empty() {
-		return "approved " + ref
+		note = "approved " + ref
 	}
-	return "posted " + carried(review) + " to " + ref + " · " + eventName(review.Event)
+	if outdated > 0 {
+		note += " · " + plural(outdated, "outdated comment") + " not posted"
+	}
+	return note
 }
 
 // carried is what a review is made of, for the sentence asking about it and the
@@ -191,12 +199,25 @@ func eventName(event forge.ReviewEvent) string {
 func (m *Model) pendingReview() int {
 	count := 0
 	for _, c := range m.comments {
-		if c.Resolved || unsaved(c) || c.Remote != "" || !c.Author.PostsAs(m.me) {
-			continue
+		if m.openOwnNote(c) && !c.Outdated {
+			count++
 		}
-		count++
 	}
 	return count
+}
+
+func (m *Model) outdatedReview() int {
+	count := 0
+	for _, c := range m.comments {
+		if m.openOwnNote(c) && c.Outdated {
+			count++
+		}
+	}
+	return count
+}
+
+func (m *Model) openOwnNote(c store.Comment) bool {
+	return !c.Resolved && !unsaved(c) && c.Remote == "" && c.Author.PostsAs(m.me)
 }
 
 // reviewWidth is the room the summary editor has in the panel.
@@ -218,6 +239,9 @@ func (m *Model) reviewLines(width int) []string {
 	count := m.theme.Comment.Render(plural(pending, "comment"))
 	if pending == 0 {
 		count = m.theme.Note.Render("no comments — only approve can go without a summary")
+	}
+	if outdated := m.outdatedReview(); outdated > 0 {
+		count += m.theme.Note.Render(" · " + plural(outdated, "outdated comment") + " left out")
 	}
 
 	lines := []string{

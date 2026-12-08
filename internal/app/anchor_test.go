@@ -273,7 +273,7 @@ func TestRelocateLeavesAPullRequestAlone(t *testing.T) {
 	s := &app.Session{
 		Target: "github:cli/cli#412", Title: "pr",
 		PR:    &forge.PullRequest{},
-		Files: []git.FileEntry{{Path: "svc.go"}},
+		Files: prFiles(t, svcPRDiff),
 	}
 	got := a.Relocate(ctx, s, []store.Comment{{
 		ID: "p1", File: "svc.go", Line: 3, Side: store.SideNew,
@@ -282,6 +282,48 @@ func TestRelocateLeavesAPullRequestAlone(t *testing.T) {
 	if got[0].Line != 3 || got[0].Outdated {
 		t.Errorf("comment = line %d, outdated %v; want it untouched",
 			got[0].Line, got[0].Outdated)
+	}
+}
+
+const svcPRDiff = "diff --git a/svc.go b/svc.go\n--- a/svc.go\n+++ b/svc.go\n@@ -1,4 +1,4 @@\n a\n b\n-x\n+c\n d\n"
+
+func prFiles(t *testing.T, diff string) []git.FileEntry {
+	t.Helper()
+	parsed, err := git.ParseDiff(diff)
+	if err != nil {
+		t.Fatalf("ParseDiff: %v", err)
+	}
+	var out []git.FileEntry
+	for i := range parsed.Files {
+		out = append(out, git.FileEntry{Path: parsed.Files[i].Path(), Unstaged: &parsed.Files[i]})
+	}
+	return out
+}
+
+func TestRelocateMarksPullRequestNotesOffTheDiffOutdated(t *testing.T) {
+	ctx := context.Background()
+	a, _ := anchorRepo(t, "a\n", "a\n")
+	s := &app.Session{
+		Target: "github:cli/cli#412", Title: "pr",
+		PR:    &forge.PullRequest{},
+		Files: prFiles(t, svcPRDiff),
+	}
+
+	got := a.Relocate(ctx, s, []store.Comment{
+		{ID: "new", File: "svc.go", Line: 3, Side: store.SideNew},
+		{ID: "old", File: "svc.go", Line: 3, Side: store.SideOld},
+		{ID: "run", File: "svc.go", Line: 2, EndLine: 4, Side: store.SideNew},
+		{ID: "file", File: "svc.go"},
+		{ID: "past", File: "svc.go", Line: 59, Side: store.SideNew},
+		{ID: "runs-past", File: "svc.go", Line: 3, EndLine: 5, Side: store.SideNew},
+		{ID: "gone", File: "gone.go", Line: 1, Side: store.SideNew},
+	})
+
+	want := map[string]bool{"new": false, "old": false, "run": false, "file": false, "past": true, "runs-past": true, "gone": true}
+	for _, c := range got {
+		if c.Outdated != want[c.ID] {
+			t.Errorf("%s: outdated = %v, want %v", c.ID, c.Outdated, want[c.ID])
+		}
 	}
 }
 

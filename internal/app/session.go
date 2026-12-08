@@ -83,6 +83,41 @@ func (s *Session) CommentFilter() store.Filter {
 	return store.Filter{Target: s.Target, MatchTarget: true}
 }
 
+func (s *Session) ShowsLines(c store.Comment) bool {
+	if c.Line <= 0 {
+		return true
+	}
+	e, ok := s.Entry(c.File)
+	if !ok {
+		return false
+	}
+	last := max(c.Line, c.EndLine)
+	for _, d := range []*git.FileDiff{e.Staged, e.Unstaged} {
+		if d == nil {
+			continue
+		}
+		for _, h := range d.Hunks {
+			if hunkShows(h, c.Side, c.Line) && hunkShows(h, c.Side, last) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hunkShows(h git.Hunk, side store.Side, line int) bool {
+	for _, l := range h.Lines {
+		at := l.NewLine
+		if side == store.SideOld {
+			at = l.OldLine
+		}
+		if at == line {
+			return true
+		}
+	}
+	return false
+}
+
 // LoadWorkingTree reads the current state of the repository.
 func (a *App) LoadWorkingTree(ctx context.Context) (*Session, error) {
 	if err := a.needRepo(); err != nil {

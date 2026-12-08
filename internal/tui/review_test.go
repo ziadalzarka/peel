@@ -81,6 +81,46 @@ func TestPostingAReviewSendsOnceItsVerdictIsChosen(t *testing.T) {
 	}
 }
 
+func TestPostingLeavesOutAnOutdatedNoteAndSaysSo(t *testing.T) {
+	backend := newFakeBackend(prSession(t))
+	backend.comments = []store.Comment{
+		{ID: "c1", File: "alpha.go", Line: 3, Body: "this leaks the tx", Author: store.AuthorUser},
+		{ID: "c2", File: "alpha.go", Line: 59, Body: "why is this hardcoded", Author: store.AuthorUser, Outdated: true},
+	}
+	m := newModel(t, backend)
+
+	press(t, m, "P", "enter")
+	if got := strings.Join(m.reviewLines(120), "\n"); !strings.Contains(got, "1 comment") || !strings.Contains(got, "1 outdated comment left out") {
+		t.Errorf("panel = %q, want it to count the outdated note apart", got)
+	}
+
+	press(t, m, "c")
+	if len(backend.posted) != 1 || len(backend.posted[0].Comments) != 1 {
+		t.Fatalf("posted = %v, want one review carrying the note still in the diff", backend.posted)
+	}
+	if !strings.Contains(m.status, "posted 1 comment to cli/cli#412") || !strings.Contains(m.status, "1 outdated comment not posted") {
+		t.Errorf("status = %q, want it to say the outdated note stayed behind", m.status)
+	}
+	for _, c := range m.comments {
+		if c.ID == "c2" && c.Resolved {
+			t.Error("the outdated note was resolved though it never went")
+		}
+	}
+}
+
+func TestPostingWithOnlyOutdatedNotesSaysWhyThereIsNothingToPost(t *testing.T) {
+	backend := newFakeBackend(prSession(t))
+	backend.comments = []store.Comment{
+		{ID: "c1", File: "alpha.go", Line: 59, Body: "why is this hardcoded", Author: store.AuthorUser, Outdated: true},
+	}
+	m := newModel(t, backend)
+
+	press(t, m, "P")
+	if !strings.Contains(m.status, "1 outdated comment left out") {
+		t.Errorf("status = %q, want it to say the only note is outdated", m.status)
+	}
+}
+
 func TestPostingChoosesApproveOrComment(t *testing.T) {
 	for _, tc := range []struct {
 		key   string

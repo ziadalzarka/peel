@@ -85,9 +85,7 @@ func (a *App) buildReview(ctx context.Context, s *Session, opts SubmitOptions) (
 		return forge.Review{}, nil, fmt.Errorf("no pull request in this session")
 	}
 
-	filter := s.CommentFilter()
-	filter.Unresolved = true
-	comments, err := a.StateFor(s).Comments.List(filter)
+	comments, err := a.openNotes(ctx, s)
 	if err != nil {
 		return forge.Review{}, nil, err
 	}
@@ -98,10 +96,11 @@ func (a *App) buildReview(ctx context.Context, s *Session, opts SubmitOptions) (
 	}
 	review := forge.Review{Body: opts.Body, Event: event}
 
-	me := a.Author(ctx)
 	var included []store.Comment
+	outdated := 0
 	for _, c := range comments {
-		if c.Remote != "" || !c.Author.PostsAs(me) {
+		if !s.ShowsLines(c) {
+			outdated++
 			continue
 		}
 		side := ""
@@ -122,7 +121,48 @@ func (a *App) buildReview(ctx context.Context, s *Session, opts SubmitOptions) (
 	}
 
 	if err := review.Validate(); err != nil {
+		if outdated > 0 && review.Empty() {
+			noun := "comment is"
+			if outdated > 1 {
+				noun = "comments are"
+			}
+			return forge.Review{}, nil, fmt.Errorf("%w; %d outdated %s left out because the diff no longer has their lines", err, outdated, noun)
+		}
 		return forge.Review{}, nil, err
 	}
 	return review, included, nil
+}
+
+func (a *App) OutdatedComments(ctx context.Context, s *Session) ([]store.Comment, error) {
+	if s.PR == nil {
+		return nil, nil
+	}
+	comments, err := a.openNotes(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Comment
+	for _, c := range comments {
+		if !s.ShowsLines(c) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (a *App) openNotes(ctx context.Context, s *Session) ([]store.Comment, error) {
+	filter := s.CommentFilter()
+	filter.Unresolved = true
+	comments, err := a.StateFor(s).Comments.List(filter)
+	if err != nil {
+		return nil, err
+	}
+	me := a.Author(ctx)
+	var out []store.Comment
+	for _, c := range comments {
+		if c.Remote == "" && c.Author.PostsAs(me) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }

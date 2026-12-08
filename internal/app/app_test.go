@@ -107,7 +107,7 @@ func newFixture(t *testing.T, opts ...app.Option) *fixture {
 			Ref:    forge.Ref{Owner: "o", Repo: "r", Number: 412},
 			Title:  "Drop the document key",
 			Author: "ziad",
-			Diff:   "diff --git a/pr.go b/pr.go\n--- a/pr.go\n+++ b/pr.go\n@@ -1 +1 @@\n-old\n+new\n",
+			Diff:   "diff --git a/pr.go b/pr.go\n--- a/pr.go\n+++ b/pr.go\n@@ -1,3 +1,3 @@\n-old\n+new\n two\n three\n",
 		},
 	}
 
@@ -674,6 +674,55 @@ func TestSubmitReview(t *testing.T) {
 	}
 	if got.Comments[1].Side != "LEFT" {
 		t.Errorf("comment 1 Side = %q, want the old side mapped to LEFT", got.Comments[1].Side)
+	}
+}
+
+func TestSubmitReviewLeavesOutNotesOnLinesNoLongerInTheDiff(t *testing.T) {
+	f := newFixture(t)
+	f.repo.Write("f.txt", "x\n")
+	f.repo.Commit("base")
+
+	s, _ := f.app.LoadPullRequest(f.ctx, "", "412")
+	mustAddComment(t, f, store.Comment{File: "pr.go", Line: 2, Body: "still here", Target: s.Target})
+	mustAddComment(t, f, store.Comment{File: "pr.go", Line: 59, Body: "pushed away", Target: s.Target})
+	mustAddComment(t, f, store.Comment{File: "pr.go", Line: 3, EndLine: 9, Body: "runs past the hunk", Target: s.Target})
+	mustAddComment(t, f, store.Comment{File: "dropped.go", Line: 1, Body: "file left the pull request", Target: s.Target})
+
+	if _, err := f.app.SubmitReview(f.ctx, s, app.SubmitOptions{ResolveAfter: true}); err != nil {
+		t.Fatalf("SubmitReview: %v", err)
+	}
+	want := []forge.ReviewComment{{Path: "pr.go", Line: 2, Side: "RIGHT", Body: "still here"}}
+	if got := f.gh.submitted[0].Comments; !reflect.DeepEqual(got, want) {
+		t.Errorf("Comments = %+v, want %+v", got, want)
+	}
+
+	outdated, err := f.app.OutdatedComments(f.ctx, s)
+	if err != nil {
+		t.Fatalf("OutdatedComments: %v", err)
+	}
+	var bodies []string
+	for _, c := range outdated {
+		bodies = append(bodies, c.Body)
+	}
+	if want := []string{"pushed away", "runs past the hunk", "file left the pull request"}; !reflect.DeepEqual(bodies, want) {
+		t.Errorf("outdated = %v, want %v left open", bodies, want)
+	}
+}
+
+func TestSubmitReviewWithOnlyOutdatedNotesSaysWhy(t *testing.T) {
+	f := newFixture(t)
+	f.repo.Write("f.txt", "x\n")
+	f.repo.Commit("base")
+
+	s, _ := f.app.LoadPullRequest(f.ctx, "", "412")
+	mustAddComment(t, f, store.Comment{File: "pr.go", Line: 59, Body: "pushed away", Target: s.Target})
+
+	_, err := f.app.SubmitReview(f.ctx, s, app.SubmitOptions{})
+	if err == nil || !strings.Contains(err.Error(), "1 outdated comment") {
+		t.Fatalf("err = %v, want it to name the outdated comment", err)
+	}
+	if len(f.gh.submitted) != 0 {
+		t.Error("a review was posted")
 	}
 }
 

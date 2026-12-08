@@ -550,7 +550,7 @@ func (f *fakeBackend) ReviewPayload(body string, event forge.ReviewEvent) (forge
 	}
 	review := forge.Review{Body: body, Event: event}
 	for _, c := range f.comments {
-		if c.Resolved || c.Line <= 0 {
+		if c.Resolved || c.Line <= 0 || c.Outdated {
 			continue
 		}
 		review.Comments = append(review.Comments, forge.ReviewComment{
@@ -574,7 +574,7 @@ func (f *fakeBackend) SubmitReview(_ context.Context, body string, event forge.R
 	}
 	f.posted = append(f.posted, review)
 	for i := range f.comments {
-		if f.comments[i].Line > 0 {
+		if f.comments[i].Line > 0 && !f.comments[i].Outdated {
 			f.comments[i].Resolved = true
 		}
 	}

@@ -457,6 +457,72 @@ func TestSubmitReviewSurfacesGHError(t *testing.T) {
 	}
 }
 
+func refusingRunner(body string) *exec.FakeRunner {
+	return exec.NewFakeRunner().RespondFunc("gh api", func(_ context.Context, cmd exec.Command) (exec.Result, error) {
+		stderr := "gh: Unprocessable Entity (HTTP 422)"
+		return exec.Result{Stdout: []byte(body), Stderr: []byte(stderr), ExitCode: 1},
+			&exec.ExitError{Cmd: cmd, ExitCode: 1, Stderr: stderr}
+	})
+}
+
+func TestSubmitReviewSaysWhatGitHubRefused(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			"errors as text",
+			`{"message":"Unprocessable Entity","errors":["Line could not be resolved"],"status":"422"}`,
+			"submit review to o/r#1: GitHub said Unprocessable Entity (HTTP 422): Line could not be resolved",
+		},
+		{
+			"errors as fields",
+			`{"message":"Validation Failed","errors":[{"resource":"PullRequestReviewComment","field":"line","code":"invalid"}],"status":"422"}`,
+			"submit review to o/r#1: GitHub said Validation Failed (HTTP 422): line invalid",
+		},
+		{
+			"no status or details",
+			`{"message":"Not Found"}`,
+			"submit review to o/r#1: GitHub said Not Found",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			review := Review{Event: EventComment, Comments: []ReviewComment{{Path: "f.go", Line: 59, Body: "x"}}}
+			err := newGitHub(refusingRunner(tt.body)).SubmitReview(context.Background(), Ref{"o", "r", 1}, review)
+			if err == nil || err.Error() != tt.want {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) {
+				t.Error("the gh exit error is no longer reachable through the error")
+			}
+		})
+	}
+}
+
+func TestSubmitReviewKeepsGHErrorWhenTheBodyIsNotGitHubs(t *testing.T) {
+	err := newGitHub(refusingRunner("not json")).SubmitReview(context.Background(), Ref{"o", "r", 1},
+		Review{Body: "x", Event: EventComment})
+	if err == nil || !strings.Contains(err.Error(), "gh: Unprocessable Entity (HTTP 422)") {
+		t.Fatalf("err = %v, want gh's own message", err)
+	}
+}
+
+func TestSubmitReviewWithAFileCommentSaysWhatGitHubRefused(t *testing.T) {
+	review := Review{Event: EventComment, Comments: []ReviewComment{
+		{Path: "f.go", Line: 59, Body: "x"},
+		{Path: "g.go", Body: "y"},
+	}}
+	err := newGitHub(refusingRunner(`{"message":"Unprocessable Entity","errors":["Line could not be resolved"],"status":"422"}`)).
+		SubmitReview(context.Background(), Ref{"o", "r", 1}, review)
+	want := "start a review on o/r#1: GitHub said Unprocessable Entity (HTTP 422): Line could not be resolved"
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
 func TestAvailability(t *testing.T) {
 	present := NewGitHub(exec.NewFakeRunner(), WithGHLookPath(func(string) bool { return true }))
 	if !present.Available(context.Background()) {
