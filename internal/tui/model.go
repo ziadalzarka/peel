@@ -1719,8 +1719,14 @@ func (m *Model) saveFolds() {
 // foldNow folds a file away immediately, without waiting on git, and carries
 // the pass on under the rule the key that folded it goes by.
 func (m *Model) foldNow(path string, move app.Move) {
+	header := m.doc.RowOfFile(m.fileIndex(path))
+	startOffScreen := header >= 0 && header < m.top
 	m.setCollapsed(fold(path))
 	m.rebuild()
+	if row := m.doc.RowOfFile(m.fileIndex(path)); startOffScreen && row >= 0 {
+		m.top = row
+		m.clampTop()
+	}
 	m.advanceFrom(path, move)
 }
 

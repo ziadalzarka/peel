@@ -794,6 +794,45 @@ func TestFoldingScrollsFarEnoughToOpenTheNextFile(t *testing.T) {
 	}
 }
 
+func TestStagingAFileReadFromTheMiddlePinsItToTheTop(t *testing.T) {
+	var b strings.Builder
+	for i := range 6 {
+		fmt.Fprintf(&b, "diff --git a/f%02d.txt b/f%02d.txt\n"+
+			"index 1111111..2222222 100644\n--- a/f%02d.txt\n+++ b/f%02d.txt\n"+
+			"@@ -1,2 +1,2 @@\n keep\n-old%d\n+new%d\n", i, i, i, i, i, i)
+	}
+	b.WriteString("diff --git a/long.txt b/long.txt\n" +
+		"index 1111111..2222222 100644\n--- a/long.txt\n+++ b/long.txt\n@@ -1,1 +1,60 @@\n-old\n")
+	for i := range 60 {
+		fmt.Fprintf(&b, "+new%d\n", i)
+	}
+	for i := range 12 {
+		fmt.Fprintf(&b, "diff --git a/g%02d.txt b/g%02d.txt\n"+
+			"index 1111111..2222222 100644\n--- a/g%02d.txt\n+++ b/g%02d.txt\n"+
+			"@@ -1,2 +1,2 @@\n keep\n-old%d\n+new%d\n", i, i, i, i, i, i)
+	}
+	diff := b.String()
+
+	backend := newFakeBackend(newSession(t, diff))
+	staged := newSession(t, diff)
+	staged.Files[6].Staged, staged.Files[6].Unstaged = staged.Files[6].Unstaged, nil
+	backend.nextSession = staged
+
+	m := newModel(t, backend, WithSize(100, 40))
+	m.moveTo(m.doc.RowOfFile(6) + 50)
+	if m.top <= m.doc.RowOfFile(6) {
+		t.Fatalf("the window starts at row %d, want it past long.txt's header (%d)", m.top, m.doc.RowOfFile(6))
+	}
+	press(t, m, "s")
+
+	if want := m.doc.RowOfFile(6); m.top != want {
+		t.Errorf("the window starts at row %d, want long.txt's folded header (%d) at the top", m.top, want)
+	}
+	if want := m.doc.RowOfFile(7); m.cursor != want {
+		t.Errorf("the cursor is at row %d, want g00.txt's header (%d)", m.cursor, want)
+	}
+}
+
 // Under `next-unstaged` the next file is the next one with work still out of the
 // index. A file staged elsewhere — by an agent, or by a git add outside peel —
 // has nothing left to decide about, so the pass goes over it whether or not its
